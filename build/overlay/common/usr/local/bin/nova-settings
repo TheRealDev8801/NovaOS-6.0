@@ -107,6 +107,19 @@ def appearance():
     return p
 
 
+def desktop():
+    p = page("Desktop")
+    row(p, "Hyprland effects: blur, shadows, animations, rounded corners and gaps.")
+    button(p, "Performance mode on/off (Super+F10)", lambda: run("nova-perf"))
+    button(p, "Reload the Hyprland configuration", lambda: run("hyprctl reload"))
+    button(p, "Edit the Hyprland configuration", lambda: run("nano ~/.config/hypr/hyprland.conf", True, "hyprland.conf"))
+    button(p, "Show all keybinds (Super+F1)", lambda: run("less ~/.config/hypr/KEYBINDS.txt", True, "Keybinds"))
+    button(p, "Screenshots and screen recording", lambda: run("nova-capture"))
+    button(p, "Clipboard history", lambda: run("nova-clip"))
+    row(p, "Without a GPU the session runs as NovaOS Lite (no blur, shadows or animations).")
+    return p
+
+
 def network_sound():
     p = page("Network, sound and display")
     button(p, "Wi-Fi and network (nmtui)", lambda: run("nmtui", True, "Network"))
@@ -173,7 +186,7 @@ def about():
 def on_activate(app):
     win = Gtk.ApplicationWindow(application=app, title="NovaOS Settings", default_width=860, default_height=560)
     stack = Gtk.Stack(hexpand=True, vexpand=True)
-    for name, title, builder in (("overview", "Overview", overview), ("appearance", "Appearance", appearance),
+    for name, title, builder in (("overview", "Overview", overview), ("appearance", "Appearance", appearance), ("desktop", "Desktop", desktop),
                                  ("network", "Network and sound", network_sound), ("keyboard", "Keyboard", keyboard),
                                  ("updates", "Updates and safety", updates), ("about", "About", about)):
         stack.add_titled(builder(), name, title)

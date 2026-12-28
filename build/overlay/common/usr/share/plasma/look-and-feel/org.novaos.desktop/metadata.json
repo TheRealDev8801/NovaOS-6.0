@@ -1,0 +1,13 @@
+{
+  "KPlugin": {
+    "Authors": [{"Name": "NovaOS Teams"}],
+    "Description": "NovaOS 6.0: a Windows-style taskbar and start menu with a macOS-style top bar",
+    "Id": "org.novaos.desktop",
+    "License": "GPL-3.0",
+    "Name": "NovaOS",
+    "Version": "6.0",
+    "Website": "https://novaos.aibotv2-hosting.biz"
+  },
+  "KPackageStructure": "Plasma/LookAndFeel",
+  "X-Plasma-APIVersion": "2"
+}

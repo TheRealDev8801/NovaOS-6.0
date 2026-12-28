@@ -21,6 +21,11 @@ if [[ -n "${NOVA_DRY:-}" ]]; then echo "mode=$mode"; exit 0; fi
 
 mkdir -p "${XDG_RUNTIME_DIR:=/run/user/$(id -u)}" 2>/dev/null || true
 
+# NVIDIA proprietary driver: the variables Hyprland recommends
+if command -v lspci >/dev/null 2>&1 && lspci 2>/dev/null | grep -qi 'vga.*nvidia\|3d.*nvidia'; then
+  export LIBVA_DRIVER_NAME=nvidia GBM_BACKEND=nvidia-drm __GLX_VENDOR_LIBRARY_NAME=nvidia NVD_BACKEND=direct WLR_NO_HARDWARE_CURSORS=1
+fi
+
 lite() {
   export WLR_RENDERER=pixman WLR_NO_HARDWARE_CURSORS=1 LIBGL_ALWAYS_SOFTWARE=1
   export XDG_CURRENT_DESKTOP=NovaOS

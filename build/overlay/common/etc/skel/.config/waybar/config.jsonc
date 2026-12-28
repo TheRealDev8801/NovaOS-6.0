@@ -67,10 +67,14 @@
     "hyprland/window"
   ],
   "modules-right": [
+    "hyprland/submap",
+    "idle_inhibitor",
     "pulseaudio",
+    "bluetooth",
     "network",
     "cpu",
     "memory",
+    "backlight",
     "battery",
     "tray"
   ],
@@ -94,5 +98,30 @@
   "hyprland/window": {
     "max-length": 40,
     "separate-outputs": true
+  },
+  "idle_inhibitor": {
+    "format": "{icon}",
+    "format-icons": {
+      "activated": "",
+      "deactivated": ""
+    },
+    "tooltip-format-activated": "Screen stays on",
+    "tooltip-format-deactivated": "Screen may sleep"
+  },
+  "bluetooth": {
+    "format": "",
+    "format-disabled": "",
+    "format-connected": "  {num_connections}",
+    "on-click": "blueman-manager",
+    "tooltip-format": "{status}"
+  },
+  "backlight": {
+    "format": "  {percent}%",
+    "on-scroll-up": "brightnessctl set 5%+",
+    "on-scroll-down": "brightnessctl set 5%-"
+  },
+  "hyprland/submap": {
+    "format": "  {}",
+    "tooltip": false
   }
 }

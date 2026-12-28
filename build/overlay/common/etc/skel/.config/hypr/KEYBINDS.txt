@@ -1,19 +1,27 @@
 NovaOS keybinds  (Super = Windows key)   q to close this
 
-Super + Enter        terminal
-Super + D            app launcher
-Super + E            files
-Super + B            browser
-Super + Q            close window
-Super + F            fullscreen
-Super + V            floating on/off
-Super + arrows       move focus
-Super + 1..5         workspace
-Super + Shift + 1..5 send window to workspace
-Super + mouse drag   move (left) / resize (right)
-Super + L            lock screen
-Super + C            NovaOS control center
-Super + ,            Settings app
-Super + X            power menu
-Super + Shift + E    log out
-Print                screenshot to clipboard
+APPS
+Super + Enter          terminal                 Super + D        app launcher
+Super + E              files                    Super + B        browser
+Super + C              control center           Super + ,        settings
+Super + X              power menu               Super + L        lock screen
+
+WINDOWS
+Super + Q              close                    Super + F        fullscreen
+Super + Shift + F      maximize (keep bar)      Super + V        floating on/off
+Super + arrows         move focus               Super + Shift + arrows   move window
+Alt + Tab              next window              Super + G        group (tabs)
+Super + P              pseudo-tile              Super + J        flip the split
+Super + R              resize mode (arrows, Esc to leave)
+Super + mouse drag     move (left) / resize (right)
+
+WORKSPACES
+Super + 1..0           workspace 1..10          Super + Shift + 1..0   send window there
+Super + Tab            previous workspace       Super + mouse wheel    next / previous
+Super + S              scratchpad on/off        Super + Alt + S        send window to scratchpad
+
+TOOLS
+Print or Super+Shift+S area screenshot          Super + Print    capture menu (screen, window, record)
+Super + Shift + V      clipboard history        Super + Shift + C   color picker
+Super + N              clear notifications      Super + F10      performance mode on/off
+Super + Shift + E      log out                  Super + F1       this list

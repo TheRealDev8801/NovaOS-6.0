@@ -73,6 +73,10 @@ file_permissions+=(
   ["/usr/local/bin/nova-welcome"]="0:0:755"
   ["/usr/local/bin/nova-autoinstall"]="0:0:755"
   ["/usr/local/bin/nova-settings"]="0:0:755"
+  ["/usr/local/bin/nova-installer"]="0:0:755"
+  ["/usr/local/bin/nova-capture"]="0:0:755"
+  ["/usr/local/bin/nova-clip"]="0:0:755"
+  ["/usr/local/bin/nova-perf"]="0:0:755"
   ["/usr/local/bin/nova-greeter"]="0:0:755"
 )
 PERMS

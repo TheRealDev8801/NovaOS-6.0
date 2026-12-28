@@ -32,6 +32,17 @@ s.send(("screendump %s -f png\n" % sys.argv[2]).encode()); time.sleep(2)
 PY
 }
 
+# send a key (or a combination such as meta_l-w) to the virtual machine
+key() {
+  python3 - "$WORK/mon.sock" "$1" <<'PY' || true
+import socket, sys, time
+s = socket.socket(socket.AF_UNIX); s.settimeout(5); s.connect(sys.argv[1]); time.sleep(0.5)
+try: s.recv(4096)
+except Exception: pass
+s.send(("sendkey %s\n" % sys.argv[2]).encode()); time.sleep(1)
+PY
+}
+
 echo "== Phase 1: unattended install of the $ED edition (normal UEFI boot of the ISO) =="
 : > install.log
 timeout 3300 qemu-system-x86_64 "${COMMON[@]}" -boot order=d,menu=off -cdrom "$ISO" \
@@ -58,11 +69,19 @@ echo "Install finished."
 
 echo "== Phase 2: boot the installed system =="
 : > boot.log
-timeout 900 qemu-system-x86_64 "${COMMON[@]}" -monitor "unix:$WORK/mon.sock,server,nowait" -serial file:boot.log &
+timeout 1500 qemu-system-x86_64 "${COMMON[@]}" -monitor "unix:$WORK/mon.sock,server,nowait" -serial file:boot.log &
 QPID=$!
 for i in $(seq 1 90); do
   if grep -q "login:" boot.log 2>/dev/null; then
     shot installed-login
+    if [[ "$ED" != server ]]; then
+      echo "== Desktop edition: waiting for the Plasma session and taking screenshots =="
+      n=0; for t in 40 40 60 90 120; do sleep "$t"; n=$((n+1)); shot "installed-desktop-$n"; done
+      key meta_l;   sleep 6; shot installed-start-menu
+      key esc;      sleep 2
+      key meta_l-w; sleep 6; shot installed-overview
+      key esc
+    fi
     kill "$QPID" 2>/dev/null || true
     grep -q "NovaOS" boot.log && echo "BOOT OK: installed system reached a NovaOS login prompt." || echo "BOOT OK (login prompt reached, NovaOS banner not seen)."
     exit 0

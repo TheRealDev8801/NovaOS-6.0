@@ -7,7 +7,7 @@
 
 window#waybar { background: transparent; color: #e2f6ff; }
 
-#custom-nova, #workspaces, #window, #taskbar, #clock, #pulseaudio,
+#idle_inhibitor, #bluetooth, #backlight, #submap, #custom-nova, #workspaces, #window, #taskbar, #clock, #pulseaudio,
 #network, #cpu, #memory, #battery, #tray {
   background: rgba(5, 14, 34, 0.88);
   border: 1px solid rgba(91, 156, 207, 0.24);

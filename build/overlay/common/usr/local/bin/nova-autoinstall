@@ -26,5 +26,10 @@ KEYMAP=us
 ENC=n
 EXTRA_CMDLINE="console=ttyS0 nova.testboot"
 CONF
+if [[ "$ED" != server ]]; then
+  cat >> /etc/nova-install.conf <<'CIPOST'
+EXTRA_POST='mkdir -p /etc/sddm.conf.d; printf "[Autologin]\nUser=nova\nSession=plasma\n" > /etc/sddm.conf.d/99-ci-autologin.conf'
+CIPOST
+fi
 if /usr/local/bin/nova-install; then echo "NOVA-INSTALL-OK"; else echo "NOVA-INSTALL-FAILED"; fi
 systemctl poweroff

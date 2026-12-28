@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# nova-capture: screenshots and screen recording (Super+Print, Print, Super+Shift+S).
+#   nova-capture --area     select an area, save it and copy it to the clipboard
+#   nova-capture            menu: screen, area, active window, record screen, record area
+set -u
+SHOTS="${XDG_PICTURES_DIR:-$HOME/Pictures}/Screenshots"; VIDS="${XDG_VIDEOS_DIR:-$HOME/Videos}"
+mkdir -p "$SHOTS" "$VIDS"
+stamp() { date +%Y-%m-%d_%H-%M-%S; }
+say() { command -v notify-send >/dev/null && notify-send -a NovaOS "$1" "${2:-}"; }
+shot() {  # $1 = file, rest = grim arguments
+  local f="$1"; shift
+  grim "$@" "$f" && wl-copy < "$f" && say "Screenshot saved" "$f"
+}
+record() {  # $1 = area|screen
+  if pgrep -x wf-recorder >/dev/null; then pkill -INT -x wf-recorder; say "Recording stopped" "$VIDS"; return; fi
+  local f="$VIDS/recording_$(stamp).mp4"
+  if [[ "$1" == area ]]; then local g; g="$(slurp)" || return; say "Recording started" "Run the same command to stop"; wf-recorder -g "$g" -f "$f"
+  else say "Recording started" "Run the same command to stop"; wf-recorder -f "$f"; fi
+}
+
+if [[ "${1:-}" == "--area" ]]; then
+  g="$(slurp)" || exit 0; shot "$SHOTS/screenshot_$(stamp).png" -g "$g"; exit 0
+fi
+
+pick="$(printf '%s\n' "Screenshot: area" "Screenshot: whole screen" "Screenshot: active window" "Record the screen (start/stop)" "Record an area (start/stop)" \
+  | fuzzel --dmenu --prompt "Capture  " --width 34 --lines 5)"
+case "$pick" in
+  "Screenshot: area")          g="$(slurp)" && shot "$SHOTS/screenshot_$(stamp).png" -g "$g" ;;
+  "Screenshot: whole screen")  sleep 0.4; shot "$SHOTS/screenshot_$(stamp).png" ;;
+  "Screenshot: active window") g="$(hyprctl activewindow -j | jq -r '"\(.at[0]),\(.at[1]) \(.size[0])x\(.size[1])"')" && shot "$SHOTS/screenshot_$(stamp).png" -g "$g" ;;
+  "Record the screen"*)        record screen ;;
+  "Record an area"*)           record area ;;
+esac

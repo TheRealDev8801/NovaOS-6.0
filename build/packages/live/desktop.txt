@@ -16,3 +16,10 @@ papirus-icon-theme
 adwaita-icon-theme
 python-gobject
 gtk4
+hyprpicker
+cliphist
+wf-recorder
+jq
+libnotify
+playerctl
+wl-clipboard

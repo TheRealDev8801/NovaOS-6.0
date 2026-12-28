@@ -7,6 +7,7 @@
   "margin-bottom": 14,
   "exclusive": false,
   "modules-center": [
+    "custom/install",
     "custom/term",
     "custom/files",
     "custom/web",
@@ -43,5 +44,13 @@
     "format": "",
     "on-click": "nova-menu",
     "tooltip-format": "Power"
+  },
+  "custom/install": {
+    "format": "",
+    "exec": "echo install",
+    "exec-if": "test -d /run/archiso",
+    "interval": "once",
+    "on-click": "nova-installer",
+    "tooltip-format": "Install NovaOS"
   }
 }

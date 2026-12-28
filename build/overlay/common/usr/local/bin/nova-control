@@ -5,8 +5,11 @@ set -u
 pick() { local prompt="$1"; shift; printf '%s\n' "$@" | fuzzel --dmenu --prompt "$prompt  " --width 34 --lines "$#"; }
 term() { foot -T "$1" -e bash -c "${2}; echo; read -rp 'Press Enter to close…'"; }
 
-case "$(pick "Control" "Settings app" "Network" "Bluetooth" "Sound" "Brightness" "Updates" "Snapshots and rollback" "Graphics drivers" "System health" "Keybinds" "Welcome guide")" in
+case "$(pick "Control" "Settings app" "Capture" "Clipboard history" "Performance mode" "Network" "Bluetooth" "Sound" "Brightness" "Updates" "Snapshots and rollback" "Graphics drivers" "System health" "Keybinds" "Welcome guide")" in
   "Settings app")          exec nova-settings ;;
+  "Capture")               exec nova-capture ;;
+  "Clipboard history")     exec nova-clip ;;
+  "Performance mode")      exec nova-perf ;;
   "Network")               foot -T Network -e nmtui ;;
   "Bluetooth")             exec blueman-manager ;;
   "Sound")                 exec pavucontrol ;;

@@ -38,7 +38,7 @@ typetext() {  # lowercase letters, digits, space and Enter only
   local t="$1" c
   for ((i = 0; i < ${#t}; i++)); do
     c="${t:i:1}"
-    case "$c" in " ") c=spc ;; *) ;; esac
+    case "$c" in " ") c=spc ;; "-") c=minus ;; *) ;; esac
     key "$c"; sleep 0.15
   done
   key ret
@@ -62,6 +62,7 @@ if kill -0 "$QPID" 2>/dev/null; then
   key esc; sleep 1
   key meta_l-d;    sleep 5;  shot desktop-launcher
   key esc; sleep 2; shot desktop-final
+  key meta_l-ret; sleep 6; typetext "nova-installer --dry-run"; sleep 10; shot installer-welcome
 fi
 
 kill "$QPID" 2>/dev/null || true

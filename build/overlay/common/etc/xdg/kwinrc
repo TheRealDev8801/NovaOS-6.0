@@ -1,0 +1,9 @@
+[Plugins]
+blurEnabled=true
+magiclampEnabled=true
+
+[org.kde.kdecoration2]
+ButtonsOnLeft=
+ButtonsOnRight=IAX
+library=org.kde.breeze
+theme=Breeze

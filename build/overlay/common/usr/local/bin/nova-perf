@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# nova-perf: performance mode on/off (Super+F10). Turns blur, shadows, animations, gaps and rounding off, or reloads the config.
+say() { command -v notify-send >/dev/null && notify-send -a NovaOS "$1" "${2:-}"; }
+if [[ "$(hyprctl getoption animations:enabled -j 2>/dev/null | jq -r .int 2>/dev/null)" == "1" ]]; then
+  hyprctl --batch "keyword animations:enabled 0; keyword decoration:shadow:enabled 0; keyword decoration:blur:enabled 0; keyword general:gaps_in 0; keyword general:gaps_out 0; keyword decoration:rounding 0" >/dev/null
+  say "Performance mode on" "Effects are off. Press Super+F10 again to bring them back."
+else
+  hyprctl reload >/dev/null
+  say "Visual effects on" "Blur, shadows and animations are back."
+fi

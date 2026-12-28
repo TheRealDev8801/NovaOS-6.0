@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# nova-clip: clipboard history (Super+Shift+V). Needs cliphist, fuzzel and wl-clipboard.
+cliphist list | fuzzel --dmenu --prompt "Clipboard  " --width 60 --lines 12 | cliphist decode | wl-copy

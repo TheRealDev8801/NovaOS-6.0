@@ -1,0 +1,774 @@
+#!/usr/bin/env python3
+"""NovaOS Installer: a graphical wizard for the live desktop. It collects the settings, writes them to a private
+answers file and runs the tested text installer (nova-install) in unattended mode, showing real progress.
+
+    nova-installer              the full wizard
+    nova-installer --welcome    start with "Try NovaOS / Install NovaOS" (what the live desktop opens)
+    nova-installer --dry-run    safe demo: same screens, a simulated installation, nothing is touched
+"""
+import json, os, re, shlex, subprocess, sys, threading, time
+
+BACKEND = "/usr/local/bin/nova-install"
+WALL = "/usr/share/backgrounds/nova/nova-aurora.jpg"
+GB = 1000 ** 3
+MIN_BYTES = {"desktop": 20 * GB, "gaming": 40 * GB}
+
+# ------------------------------------------------------------------------------------------ translations
+FR = {
+    "Try NovaOS": "Essayer NovaOS", "Install NovaOS": "Installer NovaOS", "Welcome": "Bienvenue", "System": "Système",
+    "Region": "Région", "Edition": "Édition", "Disk": "Disque", "Account": "Compte", "Security": "Sécurité",
+    "Summary": "Résumé", "Installation": "Installation", "Back": "Retour", "Next": "Suivant", "Install": "Installer",
+    "Welcome to NovaOS": "Bienvenue dans NovaOS",
+    "Try it first, or install it on this computer.": "Essayez-le d’abord, ou installez-le sur cet ordinateur.",
+    "You can keep using the live system and start the installer later from the dock.": "Vous pouvez continuer avec le système live et lancer l’installeur plus tard depuis le dock.",
+    "Let’s check your computer": "Vérifions votre ordinateur",
+    "UEFI boot": "Démarrage UEFI", "Memory": "Mémoire", "Internet connection": "Connexion Internet",
+    "OK": "OK", "Not available": "Indisponible", "UEFI is required. Restart the computer in UEFI mode.": "L’UEFI est requis. Redémarrez l’ordinateur en mode UEFI.",
+    "Connect to a network": "Se connecter à un réseau", "Check again": "Vérifier à nouveau",
+    "NovaOS downloads its packages during the installation, so it needs the internet.": "NovaOS télécharge ses paquets pendant l’installation : il faut une connexion Internet.",
+    "Language, keyboard and time": "Langue, clavier et heure", "Language": "Langue", "Keyboard layout": "Disposition du clavier", "Time zone": "Fuseau horaire",
+    "Choose your edition": "Choisissez votre édition",
+    "Desktop": "Bureau", "Gaming": "Jeu",
+    "Everyday computing: Hyprland desktop, Firefox, files, audio, Bluetooth.": "Usage quotidien : bureau Hyprland, Firefox, fichiers, audio, Bluetooth.",
+    "Everything in Desktop plus Steam, Wine, gamescope, gamemode and MangoHud.": "Tout le bureau, plus Steam, Wine, gamescope, gamemode et MangoHud.",
+    "Choose the disk": "Choisissez le disque", "Refresh": "Actualiser",
+    "Everything on the selected disk will be erased.": "Tout ce qui se trouve sur le disque choisi sera effacé.",
+    "I understand that all data on this disk will be erased": "Je comprends que toutes les données de ce disque seront effacées",
+    "No disk found.": "Aucun disque trouvé.", "empty": "vide", "too small": "trop petit", "needs at least": "il faut au moins",
+    "Create your account": "Créez votre compte", "Computer name": "Nom de l’ordinateur", "Username": "Nom d’utilisateur",
+    "Password": "Mot de passe", "Repeat the password": "Répétez le mot de passe",
+    "The administrator (root) uses the same password.": "L’administrateur (root) utilise le même mot de passe.",
+    "Too short": "Trop court", "Weak": "Faible", "Fair": "Moyen", "Good": "Bon", "Strong": "Fort",
+    "Passwords do not match": "Les mots de passe ne correspondent pas",
+    "Use lowercase letters, digits, - and _ (start with a letter).": "Utilisez des minuscules, chiffres, - et _ (commencez par une lettre).",
+    "Protect your data": "Protégez vos données", "Encrypt the disk": "Chiffrer le disque",
+    "The whole system is locked with a passphrase that you type at every start (LUKS2).": "Tout le système est verrouillé par une phrase secrète saisie à chaque démarrage (LUKS2).",
+    "Passphrase": "Phrase secrète", "Repeat the passphrase": "Répétez la phrase secrète", "Use my account password": "Utiliser le mot de passe de mon compte",
+    "Snapshots are set up automatically, so you can undo a bad update.": "Les instantanés sont configurés automatiquement : vous pourrez annuler une mise à jour ratée.",
+    "Ready to install": "Prêt à installer", "Edition:": "Édition :", "Disk:": "Disque :", "Computer:": "Ordinateur :", "User:": "Utilisateur :",
+    "Language:": "Langue :", "Keyboard:": "Clavier :", "Time zone:": "Fuseau horaire :", "Encryption:": "Chiffrement :", "on": "activé", "off": "désactivé",
+    "will be erased": "sera effacé", "Installing NovaOS": "Installation de NovaOS", "This takes a few minutes. You can watch the details below.": "Cela prend quelques minutes. Les détails sont visibles ci-dessous.",
+    "Details": "Détails", "Preparing": "Préparation", "Preparing the disk": "Préparation du disque", "Downloading the system": "Téléchargement du système",
+    "Installing the system": "Installation du système", "Applying the NovaOS look": "Application du style NovaOS", "Setting language and keyboard": "Langue et clavier",
+    "Building the boot image": "Création de l’image de démarrage", "Installing the boot loader": "Installation du chargeur de démarrage",
+    "Setting up the boot menu": "Menu de démarrage", "Preparing snapshots": "Préparation des instantanés", "Finishing": "Finalisation",
+    "NovaOS is installed": "NovaOS est installé", "Remove the installation medium, then restart to start your new system.": "Retirez le support d’installation, puis redémarrez pour lancer votre nouveau système.",
+    "Restart now": "Redémarrer maintenant", "Keep trying NovaOS": "Continuer à essayer NovaOS",
+    "The installation did not finish": "L’installation n’a pas abouti", "Nothing else was changed after the error. Open the details, copy the log and try again.": "Rien d’autre n’a été modifié après l’erreur. Ouvrez les détails, copiez le journal et réessayez.",
+    "Try again": "Réessayer", "Copy the log": "Copier le journal", "Quit": "Quitter",
+    "Demo mode: nothing will be changed on this computer.": "Mode démo : rien ne sera modifié sur cet ordinateur.",
+    "Open the installer from the NovaOS live system.": "Ouvrez l’installeur depuis le système live NovaOS.",
+    "Tip: Super+C opens the control center, Super+, opens Settings.": "Astuce : Super+C ouvre le centre de contrôle, Super+, ouvre les Paramètres.",
+    "Tip: Super+Shift+S takes a screenshot of an area.": "Astuce : Super+Maj+S capture une zone de l’écran.",
+    "Tip: Super+F10 turns the visual effects off for more speed.": "Astuce : Super+F10 coupe les effets visuels pour gagner en vitesse.",
+    "Tip: nova update upgrades the whole system, with a snapshot first.": "Astuce : nova update met à jour tout le système, avec un instantané avant.",
+    "Tip: Super+Shift+V shows your clipboard history.": "Astuce : Super+Maj+V affiche l’historique du presse-papiers.",
+    "Full name": "Nom complet", "Disk contents": "Contenu du disque",
+}
+LANG = "en"
+
+
+def _(text):
+    return FR.get(text, text) if LANG == "fr" else text
+
+
+# ------------------------------------------------------------------------------------------ system helpers
+LANGUAGES = [("English (US)", "en_US.UTF-8", "us"), ("English (UK)", "en_GB.UTF-8", "uk"), ("Français", "fr_FR.UTF-8", "fr"),
+             ("Français (Belgique)", "fr_BE.UTF-8", "be"), ("Français (Suisse)", "fr_CH.UTF-8", "ch"), ("Deutsch", "de_DE.UTF-8", "de"),
+             ("Español", "es_ES.UTF-8", "es"), ("Italiano", "it_IT.UTF-8", "it"), ("Português", "pt_PT.UTF-8", "pt"), ("Polski", "pl_PL.UTF-8", "pl")]
+KEYBOARDS = [("US", "us"), ("UK", "uk"), ("French (AZERTY)", "fr"), ("Belgian", "be"), ("Swiss", "ch"), ("German", "de"),
+             ("Spanish", "es"), ("Italian", "it"), ("Portuguese", "pt"), ("Polish", "pl")]
+TIPS = ["Tip: Super+C opens the control center, Super+, opens Settings.", "Tip: Super+Shift+S takes a screenshot of an area.",
+        "Tip: Super+F10 turns the visual effects off for more speed.", "Tip: nova update upgrades the whole system, with a snapshot first.",
+        "Tip: Super+Shift+V shows your clipboard history."]
+
+
+def human_size(n):
+    n = float(n)
+    for unit, div in (("TB", 1000 ** 4), ("GB", GB), ("MB", 1000 ** 2)):
+        if n >= div:
+            return "%.0f %s" % (n / div, unit) if n / div >= 100 else "%.1f %s" % (n / div, unit)
+    return "%d B" % n
+
+
+def valid_username(s):
+    return bool(re.fullmatch(r"[a-z_][a-z0-9_-]{0,30}", s)) and s not in ("root", "nobody", "daemon", "bin", "sys")
+
+
+def valid_hostname(s):
+    return bool(re.fullmatch(r"[a-zA-Z0-9]([a-zA-Z0-9-]{0,30}[a-zA-Z0-9])?", s))
+
+
+def password_strength(pw):
+    """0 = too short ... 4 = strong"""
+    if len(pw) < 6:
+        return 0
+    score = 1
+    if len(pw) >= 10:
+        score += 1
+    classes = sum(bool(re.search(p, pw)) for p in (r"[a-z]", r"[A-Z]", r"\d", r"[^A-Za-z0-9]"))
+    if classes >= 3:
+        score += 1
+    if len(pw) >= 14 and classes >= 3:
+        score += 1
+    return min(score, 4)
+
+
+def default_timezone():
+    try:
+        out = subprocess.run(["timedatectl", "show", "-p", "Timezone", "--value"], capture_output=True, text=True, timeout=4).stdout.strip()
+        if out:
+            return out
+    except Exception:
+        pass
+    return "UTC"
+
+
+def all_timezones():
+    try:
+        import zoneinfo
+        zones = sorted(z for z in zoneinfo.available_timezones() if "/" in z and not z.startswith(("Etc/", "posix", "right", "SystemV")))
+        return ["UTC"] + zones
+    except Exception:
+        return ["UTC", "Europe/Paris", "Europe/Brussels", "Europe/London", "America/New_York"]
+
+
+def live_disk():
+    """Path of the disk that holds the live medium: it is never offered as a target."""
+    try:
+        src = subprocess.run(["findmnt", "-no", "SOURCE", "/run/archiso/bootmnt"], capture_output=True, text=True).stdout.strip()
+        if not src:
+            return None
+        parent = subprocess.run(["lsblk", "-no", "PKNAME", src], capture_output=True, text=True).stdout.strip().splitlines()
+        return "/dev/" + parent[0] if parent and parent[0] else src
+    except Exception:
+        return None
+
+
+def parse_disks(lsblk_json, exclude=None):
+    """Turn lsblk -J output into a list of installable disks."""
+    disks = []
+    for d in lsblk_json.get("blockdevices", []):
+        path = d.get("path") or d.get("name") or ""
+        if d.get("type") != "disk" or path == exclude or "/zram" in path:
+            continue
+        size = int(d.get("size") or 0)
+        if size <= 0:
+            continue
+        parts = []
+        for c in d.get("children") or []:
+            label = c.get("label") or ""
+            fs = c.get("fstype") or ""
+            if fs or label:
+                parts.append((label + " " if label else "") + ("(" + fs + ")" if fs else ""))
+        disks.append({"path": path, "size": size, "model": (d.get("model") or "Disk").strip(), "tran": (d.get("tran") or "").upper(),
+                      "removable": bool(d.get("rm")), "contents": [p.strip() for p in parts if p.strip()]})
+    return disks
+
+
+def list_disks():
+    try:
+        out = subprocess.run(["lsblk", "-J", "-b", "-p", "-o", "NAME,PATH,SIZE,MODEL,TRAN,TYPE,RM,FSTYPE,LABEL"], capture_output=True, text=True).stdout
+        return parse_disks(json.loads(out), live_disk())
+    except Exception:
+        return []
+
+
+def have_uefi():
+    return os.path.isdir("/sys/firmware/efi")
+
+
+def memory_gb():
+    try:
+        for line in open("/proc/meminfo"):
+            if line.startswith("MemTotal"):
+                return int(line.split()[1]) / 1048576
+    except OSError:
+        pass
+    return 0.0
+
+
+def online():
+    try:
+        return subprocess.run(["curl", "-fsS", "-m", "5", "-o", "/dev/null", "https://geo.mirror.pkgbuild.com/"], capture_output=True).returncode == 0
+    except Exception:
+        return False
+
+
+def build_conf(s):
+    """Answers file for nova-install (sourced by bash, so every value is quoted)."""
+    values = [("AUTO", "1"), ("DISK", s["disk"]["path"]), ("EDITION", s["edition"]), ("HOST", s["host"]), ("NEWUSER", s["user"]), ("PASS", s["pw"]),
+              ("TZ_", s["tz"]), ("LOCALE", s["locale"]), ("KEYMAP", s["keymap"]), ("ENC", "y" if s["enc"] else "n")]
+    if s["enc"]:
+        values.append(("LUKSPW", s["pw"] if s["same_luks"] else s["lukspw"]))
+    return "".join("%s=%s\n" % (k, shlex.quote(str(v))) for k, v in values)
+
+
+def write_conf(path, text):
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(text)
+
+
+# ------------------------------------------------------------------------------------------ progress
+STAGES = [
+    (r"== Partitioning", "Preparing the disk", 0.02),
+    (r"== Installing packages", "Downloading the system", 0.05),
+    (r"Retrieving packages", "Downloading the system", 0.06),
+    (r"Processing package changes", "Installing the system", 0.40),
+    (r"== NovaOS identity", "Applying the NovaOS look", 0.80),
+    (r"Generating locales|locale-gen|Generation complete", "Setting language and keyboard", 0.84),
+    (r"Building image from preset|Starting build", "Building the boot image", 0.88),
+    (r"Installing for x86_64-efi", "Installing the boot loader", 0.93),
+    (r"Found linux image|Found initrd", "Setting up the boot menu", 0.95),
+    (r"create-config|snapper", "Preparing snapshots", 0.97),
+    (r"NOVA-INSTALL-OK|installed\. Remove the ISO", "Finishing", 1.0),
+]
+
+
+class Progress:
+    def __init__(self):
+        self.value, self.label = 0.0, "Preparing"
+        self.total = self.downloaded = 0
+
+    def feed(self, line):
+        """Update from one line of installer output. Returns True when the value or the label changed."""
+        before = (self.value, self.label)
+        m = re.search(r"Packages \((\d+)\)", line)
+        if m:
+            self.total = int(m.group(1))
+        if "downloading..." in line and self.total:
+            self.downloaded += 1
+            self._set(0.06 + 0.34 * min(1.0, self.downloaded / self.total), "Downloading the system")
+        m = re.search(r"\((\d+)/(\d+)\)\s+installing", line)
+        if m:
+            self._set(0.40 + 0.40 * int(m.group(1)) / max(1, int(m.group(2))), "Installing the system")
+        for pattern, label, frac in STAGES:
+            if re.search(pattern, line):
+                self._set(frac, label)
+        return (self.value, self.label) != before
+
+    def _set(self, value, label):
+        if value >= self.value:
+            self.value, self.label = value, label
+
+
+def stream(cmd, env, on_line):
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
+    buf = b""
+    while True:
+        chunk = os.read(p.stdout.fileno(), 4096)
+        if not chunk:
+            break
+        buf += chunk
+        parts = re.split(rb"[\r\n]+", buf)
+        buf = parts.pop()
+        for part in parts:
+            on_line(part.decode(errors="replace"))
+    if buf:
+        on_line(buf.decode(errors="replace"))
+    return p.wait()
+
+
+def fake_install(on_line):
+    """Simulated installation for --dry-run (nothing is touched)."""
+    pause = 0.0 if os.environ.get("NOVA_INSTALLER_FAST") else 1.0
+    def step(text, wait=0.4):
+        on_line(text); time.sleep(wait * pause)
+    step("== Partitioning ==", 2.0)
+    step("== Installing packages (this takes a while) ==", 1.0)
+    step(":: Retrieving packages...", 0.5)
+    n = 90
+    step("Packages (%d) base-3-2 linux-7.0 ..." % n, 0.3)
+    for i in range(n):
+        step("  package-%d-1.0 downloading..." % i, 0.05)
+    step(":: Processing package changes...", 0.5)
+    for i in range(1, n + 1):
+        step("(%d/%d) installing package-%d" % (i, n, i), 0.06)
+    step("== NovaOS identity, theme and tools ==", 1.0)
+    step("Generating locales...", 1.0)
+    step("==> Building image from preset: 'default'", 2.5)
+    step("Installing for x86_64-efi platform.", 2.0)
+    step("Found linux image: /boot/vmlinuz-linux", 1.0)
+    step("snapper create-config", 1.0)
+    step("NovaOS desktop installed. Remove the ISO and reboot.", 0.3)
+    step("NOVA-INSTALL-OK", 0.2)
+    return 0
+
+
+# ------------------------------------------------------------------------------------------ interface
+CSS = """
+window.nova { background: #040a18; color: #e2f6ff; font-family: "Inter", sans-serif; }
+.sidebar { background: rgba(3,8,20,0.86); border-right: 1px solid #1c3b5e; padding: 30px 22px; }
+.brand { font-size: 26px; font-weight: 800; color: #00e5ff; }
+.step { color: #6f93b0; font-size: 15px; padding: 9px 2px; }
+.step.current { color: #00e5ff; font-weight: 700; }
+.step.done { color: #4ade80; }
+.card { background: rgba(6,18,42,0.88); border: 1px solid rgba(0,229,255,0.30); border-radius: 24px; padding: 36px 40px; }
+.title { font-size: 34px; font-weight: 800; color: #ffffff; }
+.subtitle { color: #8fb0c8; font-size: 16px; }
+.label { color: #b9d4e6; }
+.hint { color: #6f93b0; font-size: 13px; }
+.warning { color: #ffd166; } .error { color: #ff6b6b; } .ok { color: #4ade80; }
+button { border-radius: 14px; padding: 12px 24px; font-weight: 600; }
+button.primary { background-image: linear-gradient(90deg, #00e5ff, #4d8dff); color: #031020; border: none; }
+button.primary:disabled { opacity: 0.35; }
+button.secondary { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); color: #e2f6ff; }
+button.danger { background-image: linear-gradient(90deg, #ff6b6b, #ff9a5c); color: #1a0505; border: none; }
+button.choice { background: rgba(255,255,255,0.04); border: 2px solid rgba(255,255,255,0.12); padding: 22px; }
+button.choice:checked { border-color: #00e5ff; background: rgba(0,229,255,0.12); }
+entry { background: rgba(2,8,22,0.9); border: 1px solid #1c3b5e; border-radius: 12px; padding: 10px 14px; color: #ffffff; min-height: 24px; }
+dropdown button { background: rgba(2,8,22,0.9); border: 1px solid #1c3b5e; }
+list { background: transparent; }
+row { background: transparent; }
+row .disk { border: 1px solid #1c3b5e; border-radius: 16px; padding: 16px 18px; }
+row:selected { background: transparent; }
+row:selected .disk { border-color: #00e5ff; background: rgba(0,229,255,0.12); }
+progressbar trough { min-height: 14px; border-radius: 7px; background: rgba(255,255,255,0.10); }
+progressbar progress { min-height: 14px; border-radius: 7px; background-image: linear-gradient(90deg, #00e5ff, #4d8dff, #a05aff); }
+textview, textview text { background: rgba(0,0,0,0.5); color: #a9d6e8; font-family: "JetBrains Mono", monospace; font-size: 12px; }
+.percent { font-size: 54px; font-weight: 800; color: #ffffff; }
+.summary-key { color: #6f93b0; } .summary-val { color: #ffffff; font-weight: 600; }
+"""
+STEPS = [("welcome", "Welcome"), ("system", "System"), ("region", "Region"), ("edition", "Edition"), ("disk", "Disk"),
+         ("account", "Account"), ("security", "Security"), ("summary", "Summary"), ("install", "Installation")]
+
+
+def run_gui(argv):
+    global LANG
+    import gi
+    gi.require_version("Gtk", "4.0")
+    gi.require_version("Gdk", "4.0")
+    from gi.repository import Gdk, GLib, Gtk
+
+    dry = "--dry-run" in argv or bool(os.environ.get("NOVA_INSTALLER_DRY"))
+    live = os.path.isdir("/run/archiso")
+    welcome_first = "--welcome" in argv or live
+
+    def label(text, css=None, **kw):
+        l = Gtk.Label(label=text, xalign=0, wrap=True, **kw)
+        for c in (css or "").split():
+            l.add_css_class(c)
+        return l
+
+    def vbox(spacing=12, **kw):
+        return Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=spacing, **kw)
+
+    def button(text, css, cb):
+        b = Gtk.Button(label=text)
+        b.add_css_class(css)
+        b.connect("clicked", lambda *_: cb())
+        return b
+
+    class Wizard:
+        def __init__(self, app):
+            self.s = dict(locale="en_US.UTF-8", keymap="us", tz=default_timezone(), edition="gaming" if os.path.exists("/etc/nova-edition") and open("/etc/nova-edition").read().strip() == "gaming" else "desktop",
+                          disk=None, confirm=False, host="nova", user="", pw="", pw2="", enc=False, lukspw="", lukspw2="", same_luks=True)
+            self.index = 0
+            self.checks = {"uefi": have_uefi(), "net": False, "mem": memory_gb()}
+            self.win = Gtk.ApplicationWindow(application=app, title="NovaOS Installer", default_width=1180, default_height=760)
+            self.win.add_css_class("nova")
+            overlay = Gtk.Overlay()
+            if os.path.exists(WALL):
+                pic = Gtk.Picture.new_for_filename(WALL)
+                try:
+                    pic.set_content_fit(Gtk.ContentFit.COVER)
+                except Exception:
+                    pass
+                overlay.set_child(pic)
+            root = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+            self.sidebar = vbox(4)
+            self.sidebar.add_css_class("sidebar")
+            self.sidebar.set_size_request(250, -1)
+            root.append(self.sidebar)
+            center = Gtk.Box(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER, hexpand=True, vexpand=True)
+            self.card = vbox(18)
+            self.card.add_css_class("card")
+            self.card.set_size_request(720, 520)
+            self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.SLIDE_LEFT_RIGHT, transition_duration=320, vexpand=True, hexpand=True)
+            self.card.append(self.stack)
+            self.nav = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+            self.back_b = button(_("Back"), "secondary", self.back)
+            self.next_b = button(_("Next"), "primary", self.next)
+            spacer = Gtk.Box(hexpand=True)
+            self.nav.append(self.back_b); self.nav.append(spacer); self.nav.append(self.next_b)
+            self.card.append(self.nav)
+            center.append(self.card)
+            root.append(center)
+            overlay.add_overlay(root)
+            self.win.set_child(overlay)
+            self.valid = lambda: True
+            self.tip_id = None
+            self.log_buf = []
+            self.go(0 if welcome_first else 1)
+
+        # ---------------- navigation
+        def draw_sidebar(self):
+            child = self.sidebar.get_first_child()
+            while child:
+                nxt = child.get_next_sibling(); self.sidebar.remove(child); child = nxt
+            self.sidebar.append(label("NovaOS", "brand"))
+            self.sidebar.append(Gtk.Box(height_request=14))
+            for i, (key, name) in enumerate(STEPS):
+                prefix = "✓  " if i < self.index else ("●  " if i == self.index else "○  ")
+                l = label(prefix + _(name), "step")
+                l.add_css_class("done" if i < self.index else ("current" if i == self.index else "step"))
+                self.sidebar.append(l)
+            if dry:
+                self.sidebar.append(Gtk.Box(vexpand=True))
+                self.sidebar.append(label(_("Demo mode: nothing will be changed on this computer."), "hint warning"))
+
+        def go(self, n):
+            self.index = max(0, min(n, len(STEPS) - 1))
+            key = STEPS[self.index][0]
+            old = self.stack.get_child_by_name(key)
+            if old is not None:
+                self.stack.remove(old)
+            self.valid = lambda: True
+            widget = getattr(self, "page_" + key)()
+            self.stack.add_named(widget, key)
+            self.stack.set_visible_child_name(key)
+            self.draw_sidebar()
+            self.back_b.set_label(_("Back")); self.next_b.set_label(_("Install") if key == "summary" else _("Next"))
+            for c in ("primary", "danger"):
+                self.next_b.remove_css_class(c)
+            self.next_b.add_css_class("danger" if key == "summary" else "primary")
+            self.nav.set_visible(key not in ("install", "welcome"))
+            self.back_b.set_sensitive(self.index > 0 and key not in ("welcome",))
+            self.update_nav()
+
+        def update_nav(self):
+            self.next_b.set_sensitive(bool(self.valid()))
+
+        def back(self):
+            self.go(self.index - 1)
+
+        def next(self):
+            if STEPS[self.index][0] == "summary":
+                self.go(self.index + 1); self.start_install()
+            else:
+                self.go(self.index + 1)
+
+        def header(self, title, sub=None):
+            box = vbox(6)
+            box.append(label(title, "title"))
+            if sub:
+                box.append(label(sub, "subtitle"))
+            return box
+
+        # ---------------- pages
+        def page_welcome(self):
+            p = vbox(18, valign=Gtk.Align.CENTER)
+            p.append(self.header("Welcome to NovaOS  ·  Bienvenue dans NovaOS", _("Try it first, or install it on this computer.")))
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
+            first = None
+            for text, lg in (("English", "en"), ("Français", "fr")):
+                b = Gtk.ToggleButton(label=text); b.add_css_class("choice")
+                if first is None:
+                    first = b
+                else:
+                    b.set_group(first)
+                b.set_active(lg == LANG)
+                b.connect("toggled", lambda w, lg=lg: GLib.idle_add(self.set_language, lg) if (w.get_active() and lg != LANG) else None)
+                row.append(b)
+            p.append(row)
+            p.append(Gtk.Box(height_request=8))
+            p.append(button(_("Install NovaOS"), "primary", lambda: self.go(1)))
+            p.append(button(_("Try NovaOS"), "secondary", lambda: self.win.get_application().quit()))
+            p.append(label(_("You can keep using the live system and start the installer later from the dock."), "hint"))
+            self.nav.set_visible(False)
+            return p
+
+        def set_language(self, lg):
+            global LANG
+            LANG = lg
+            self.s["locale"], self.s["keymap"] = ("fr_FR.UTF-8", "fr") if lg == "fr" else ("en_US.UTF-8", "us")
+            self.go(0)
+            return False
+
+        def page_system(self):
+            p = vbox(14)
+            p.append(self.header(_("Let’s check your computer")))
+            self.checks["net"] = online() if not dry else True
+            rows = [(_("UEFI boot"), self.checks["uefi"] or dry, ""), (_("Memory"), self.checks["mem"] >= 2 or dry, "%.1f GB" % self.checks["mem"]),
+                    (_("Internet connection"), self.checks["net"], "")]
+            for name, ok, extra in rows:
+                line = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+                line.append(label(("✓" if ok else "✗"), "ok" if ok else "error"))
+                line.append(label(name + ("  " + extra if extra else ""), "label", hexpand=True))
+                line.append(label(_("OK") if ok else _("Not available"), "ok" if ok else "error"))
+                p.append(line)
+            if not (self.checks["uefi"] or dry):
+                p.append(label(_("UEFI is required. Restart the computer in UEFI mode."), "warning"))
+            if not self.checks["net"]:
+                p.append(label(_("NovaOS downloads its packages during the installation, so it needs the internet."), "hint"))
+                p.append(button(_("Connect to a network"), "secondary", lambda: subprocess.Popen(["foot", "-T", "Network", "-e", "nmtui"])))
+                p.append(button(_("Check again"), "secondary", lambda: self.go(self.index)))
+            self.valid = lambda: (self.checks["uefi"] or dry) and self.checks["net"]
+            return p
+
+        def page_region(self):
+            p = vbox(14)
+            p.append(self.header(_("Language, keyboard and time")))
+            names = [n for n, _l, _k in LANGUAGES]
+            lang = Gtk.DropDown.new_from_strings(names)
+            cur = next((i for i, (_n, l, _k) in enumerate(LANGUAGES) if l == self.s["locale"]), 0)
+            lang.set_selected(cur)
+            kb = Gtk.DropDown.new_from_strings([n for n, _c in KEYBOARDS])
+            kb.set_selected(next((i for i, (_n, c) in enumerate(KEYBOARDS) if c == self.s["keymap"]), 0))
+            zones = all_timezones()
+            tz = Gtk.DropDown.new_from_strings(zones)
+            try:
+                tz.set_enable_search(True)
+                tz.set_expression(Gtk.PropertyExpression.new(Gtk.StringObject, None, "string"))
+            except Exception:
+                pass
+            if self.s["tz"] in zones:
+                tz.set_selected(zones.index(self.s["tz"]))
+            def lang_changed(*_a):
+                _n, loc, keymap = LANGUAGES[lang.get_selected()]
+                self.s["locale"] = loc
+                for i, (_kn, c) in enumerate(KEYBOARDS):
+                    if c == keymap:
+                        kb.set_selected(i)
+            lang.connect("notify::selected", lang_changed)
+            kb.connect("notify::selected", lambda *_a: self.s.__setitem__("keymap", KEYBOARDS[kb.get_selected()][1]))
+            tz.connect("notify::selected", lambda *_a: self.s.__setitem__("tz", zones[tz.get_selected()]))
+            for title, w in ((_("Language"), lang), (_("Keyboard layout"), kb), (_("Time zone"), tz)):
+                p.append(label(title, "label")); p.append(w)
+            return p
+
+        def page_edition(self):
+            p = vbox(14)
+            p.append(self.header(_("Choose your edition")))
+            group = None
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14, homogeneous=True)
+            for key, name, desc in (("desktop", _("Desktop"), _("Everyday computing: Hyprland desktop, Firefox, files, audio, Bluetooth.")),
+                                    ("gaming", _("Gaming"), _("Everything in Desktop plus Steam, Wine, gamescope, gamemode and MangoHud."))):
+                b = Gtk.ToggleButton(); b.add_css_class("choice")
+                inner = vbox(8); inner.append(label(name, "title")); inner.append(label(desc, "hint")); inner.append(label("≥ %s" % human_size(MIN_BYTES[key]), "hint"))
+                b.set_child(inner)
+                if group is None:
+                    group = b
+                else:
+                    b.set_group(group)
+                b.set_active(self.s["edition"] == key)
+                b.connect("toggled", lambda w, k=key: self.s.__setitem__("edition", k) if w.get_active() else None)
+                row.append(b)
+            p.append(row)
+            return p
+
+        def page_disk(self):
+            p = vbox(12)
+            p.append(self.header(_("Choose the disk"), _("Everything on the selected disk will be erased.")))
+            disks = list_disks()
+            if not disks and dry:
+                disks = [{"path": "/dev/vda", "size": 64 * GB, "model": "Demo disk", "tran": "VIRTIO", "removable": False, "contents": []}]
+            lb = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
+            need = MIN_BYTES[self.s["edition"]]
+            if not disks:
+                p.append(label(_("No disk found."), "warning"))
+            for d in disks:
+                row = Gtk.ListBoxRow()
+                box = vbox(3); box.add_css_class("disk")
+                small = d["size"] < need
+                box.append(label("%s  ·  %s" % (d["model"], human_size(d["size"])), "title" if False else "label"))
+                what = ", ".join(d["contents"]) if d["contents"] else _("empty")
+                box.append(label("%s  ·  %s  ·  %s" % (d["path"], d["tran"] or "—", what), "hint"))
+                if small:
+                    box.append(label("%s: %s %s" % (_("too small"), _("needs at least"), human_size(need)), "error"))
+                row.set_child(box); row.set_sensitive(not small)
+                row.disk = d
+                lb.append(row)
+            def selected(_lb, row):
+                self.s["disk"] = row.disk if row is not None else None
+                self.update_nav()
+            lb.connect("row-selected", selected)
+            scroll = Gtk.ScrolledWindow(vexpand=True, min_content_height=220); scroll.set_child(lb)
+            p.append(scroll)
+            check = Gtk.CheckButton(label=_("I understand that all data on this disk will be erased"))
+            check.set_active(self.s["confirm"])
+            check.connect("toggled", lambda w: (self.s.__setitem__("confirm", w.get_active()), self.update_nav()))
+            p.append(check)
+            p.append(button(_("Refresh"), "secondary", lambda: self.go(self.index)))
+            self.s["disk"] = None
+            self.valid = lambda: self.s["disk"] is not None and self.s["confirm"]
+            return p
+
+        def page_account(self):
+            p = vbox(10)
+            p.append(self.header(_("Create your account")))
+            host = Gtk.Entry(text=self.s["host"]); user = Gtk.Entry(text=self.s["user"], placeholder_text="nova")
+            pw = Gtk.PasswordEntry(show_peek_icon=True); pw2 = Gtk.PasswordEntry(show_peek_icon=True)
+            pw.set_text(self.s["pw"]); pw2.set_text(self.s["pw2"])
+            status = label("", "hint")
+            def changed(*_a):
+                self.s.update(host=host.get_text().strip(), user=user.get_text().strip(), pw=pw.get_text(), pw2=pw2.get_text())
+                st = password_strength(self.s["pw"])
+                names = [_("Too short"), _("Weak"), _("Fair"), _("Good"), _("Strong")]
+                msg = names[st]
+                css = ["error", "warning", "warning", "ok", "ok"][st]
+                if self.s["user"] and not valid_username(self.s["user"]):
+                    msg, css = _("Use lowercase letters, digits, - and _ (start with a letter)."), "error"
+                elif self.s["pw2"] and self.s["pw"] != self.s["pw2"]:
+                    msg, css = _("Passwords do not match"), "error"
+                for c in ("error", "warning", "ok", "hint"):
+                    status.remove_css_class(c)
+                status.add_css_class(css); status.set_text(msg)
+                self.update_nav()
+            for w in (host, user, pw, pw2):
+                w.connect("changed", changed)
+            for title, w in ((_("Computer name"), host), (_("Username"), user), (_("Password"), pw), (_("Repeat the password"), pw2)):
+                p.append(label(title, "label")); p.append(w)
+            p.append(status)
+            p.append(label(_("The administrator (root) uses the same password."), "hint"))
+            self.valid = lambda: valid_hostname(self.s["host"]) and valid_username(self.s["user"]) and len(self.s["pw"]) >= 6 and self.s["pw"] == self.s["pw2"]
+            return p
+
+        def page_security(self):
+            p = vbox(12)
+            p.append(self.header(_("Protect your data")))
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+            sw = Gtk.Switch(active=self.s["enc"], valign=Gtk.Align.CENTER)
+            row.append(sw); row.append(label(_("Encrypt the disk"), "label", hexpand=True))
+            p.append(row)
+            p.append(label(_("The whole system is locked with a passphrase that you type at every start (LUKS2)."), "hint"))
+            box = vbox(8)
+            same = Gtk.CheckButton(label=_("Use my account password"), active=self.s["same_luks"])
+            lp = Gtk.PasswordEntry(show_peek_icon=True); lp2 = Gtk.PasswordEntry(show_peek_icon=True)
+            lp.set_text(self.s["lukspw"]); lp2.set_text(self.s["lukspw2"])
+            fields = vbox(8)
+            for title, w in ((_("Passphrase"), lp), (_("Repeat the passphrase"), lp2)):
+                fields.append(label(title, "label")); fields.append(w)
+            box.append(same); box.append(fields)
+            p.append(box)
+            msg = label("", "error")
+            p.append(msg)
+            def refresh(*_a):
+                self.s.update(enc=sw.get_active(), same_luks=same.get_active(), lukspw=lp.get_text(), lukspw2=lp2.get_text())
+                box.set_visible(self.s["enc"]); fields.set_visible(self.s["enc"] and not self.s["same_luks"])
+                bad = self.s["enc"] and not self.s["same_luks"] and self.s["lukspw2"] and self.s["lukspw"] != self.s["lukspw2"]
+                msg.set_text(_("Passwords do not match") if bad else "")
+                self.update_nav()
+            sw.connect("notify::active", refresh); same.connect("toggled", refresh); lp.connect("changed", refresh); lp2.connect("changed", refresh)
+            p.append(label(_("Snapshots are set up automatically, so you can undo a bad update."), "hint"))
+            refresh()
+            self.valid = lambda: (not self.s["enc"]) or self.s["same_luks"] or (len(self.s["lukspw"]) >= 8 and self.s["lukspw"] == self.s["lukspw2"])
+            return p
+
+        def page_summary(self):
+            p = vbox(10)
+            p.append(self.header(_("Ready to install")))
+            d = self.s["disk"]
+            rows = [(_("Edition:"), _("Desktop") if self.s["edition"] == "desktop" else _("Gaming")),
+                    (_("Disk:"), "%s (%s) — %s" % (d["model"], human_size(d["size"]), _("will be erased"))),
+                    (_("Language:"), self.s["locale"]), (_("Keyboard:"), self.s["keymap"]), (_("Time zone:"), self.s["tz"]),
+                    (_("Computer:"), self.s["host"]), (_("User:"), self.s["user"]), (_("Encryption:"), _("on") if self.s["enc"] else _("off"))]
+            grid = Gtk.Grid(column_spacing=18, row_spacing=8)
+            for i, (k, v) in enumerate(rows):
+                grid.attach(label(k, "summary-key"), 0, i, 1, 1)
+                grid.attach(label(v, "summary-val" if i != 1 else "summary-val warning"), 1, i, 1, 1)
+            p.append(grid)
+            return p
+
+        def page_install(self):
+            p = vbox(14)
+            p.append(self.header(_("Installing NovaOS"), _("This takes a few minutes. You can watch the details below.")))
+            self.pct = label("0%", "percent")
+            self.bar = Gtk.ProgressBar()
+            self.stage = label(_("Preparing"), "label")
+            self.tip = label(_(TIPS[0]), "hint")
+            self.logview = Gtk.TextView(editable=False, cursor_visible=False, monospace=True, wrap_mode=Gtk.WrapMode.CHAR)
+            scroll = Gtk.ScrolledWindow(min_content_height=150, vexpand=True); scroll.set_child(self.logview)
+            ex = Gtk.Expander(label=_("Details")); ex.set_child(scroll)
+            for w in (self.pct, self.bar, self.stage, self.tip, ex):
+                p.append(w)
+            self.tip_i = 0
+            def next_tip():
+                self.tip_i = (self.tip_i + 1) % len(TIPS); self.tip.set_text(_(TIPS[self.tip_i])); return True
+            self.tip_id = GLib.timeout_add_seconds(7, next_tip)
+            return p
+
+        def page_done(self, ok):
+            if self.tip_id:
+                GLib.source_remove(self.tip_id); self.tip_id = None
+            old = self.stack.get_child_by_name("done")
+            if old is not None:
+                self.stack.remove(old)
+            p = vbox(16, valign=Gtk.Align.CENTER)
+            if ok:
+                p.append(self.header("✓  " + _("NovaOS is installed"), _("Remove the installation medium, then restart to start your new system.")))
+                p.append(button(_("Restart now"), "primary", lambda: subprocess.Popen(["systemctl", "reboot"]) if not dry else self.win.get_application().quit()))
+                p.append(button(_("Keep trying NovaOS"), "secondary", lambda: self.win.get_application().quit()))
+            else:
+                p.append(self.header(_("The installation did not finish"), _("Nothing else was changed after the error. Open the details, copy the log and try again.")))
+                def copy():
+                    try:
+                        subprocess.run(["wl-copy"], input="\n".join(self.log_buf[-400:]).encode(), timeout=5)
+                    except Exception:
+                        pass
+                p.append(button(_("Copy the log"), "secondary", copy))
+                p.append(button(_("Try again"), "primary", lambda: self.go(len(STEPS) - 2)))
+                p.append(button(_("Quit"), "secondary", lambda: self.win.get_application().quit()))
+            self.stack.add_named(p, "done"); self.stack.set_visible_child_name("done")
+            self.nav.set_visible(False)
+
+        # ---------------- installation
+        def start_install(self):
+            conf = "/tmp/nova-install-demo.conf" if dry else "/run/nova-install.conf"
+            progress = Progress()
+            def on_line(line):
+                if not line.strip():
+                    return
+                self.log_buf.append(line)
+                changed = progress.feed(line)
+                GLib.idle_add(self.ui_line, line, progress.value, progress.label, changed)
+            def work():
+                try:
+                    if dry:
+                        rc = fake_install(on_line)
+                    else:
+                        write_conf(conf, build_conf(self.s))
+                        env = dict(os.environ, NOVA_INSTALL_CONF=conf)
+                        rc = stream([BACKEND], env, on_line)
+                except Exception as exc:  # noqa
+                    on_line("Installer error: %s" % exc); rc = 1
+                finally:
+                    try:
+                        os.remove(conf)
+                    except OSError:
+                        pass
+                GLib.idle_add(self.page_done, rc == 0)
+            threading.Thread(target=work, daemon=True).start()
+
+        def ui_line(self, line, value, stage, changed):
+            buf = self.logview.get_buffer()
+            buf.insert(buf.get_end_iter(), line + "\n")
+            if changed:
+                self.bar.set_fraction(value); self.pct.set_text("%d%%" % int(value * 100)); self.stage.set_text(_(stage))
+            mark = buf.create_mark(None, buf.get_end_iter(), False)
+            self.logview.scroll_mark_onscreen(mark)
+            return False
+
+    def activate(app):
+        if not live and not dry:
+            dlg = Gtk.ApplicationWindow(application=app, title="NovaOS Installer", default_width=520, default_height=200)
+            dlg.set_child(label(_("Open the installer from the NovaOS live system.") + "   (--dry-run to preview)", "label", margin_top=40, margin_start=40, margin_end=40))
+            dlg.present(); return
+        Wizard(app).win.present()
+
+    app = Gtk.Application(application_id="org.novaos.Installer")
+    def startup(_app):
+        prov = Gtk.CssProvider()
+        try:
+            prov.load_from_string(CSS)
+        except AttributeError:
+            prov.load_from_data(CSS.encode())
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    app.connect("startup", startup)
+    app.connect("activate", activate)
+    return app.run([argv[0]])
+
+
+if __name__ == "__main__":
+    sys.exit(run_gui(sys.argv))

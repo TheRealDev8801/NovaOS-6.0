@@ -18,7 +18,7 @@ mapfile -t PK < <(grep -hv -e '^\s*#' -e '^\s*$' "$ROOT/build/packages/install/d
 sudo pacman -S --needed "${PK[@]}"
 
 echo "== Installing Nova tools and session entries =="
-for f in nova nova-drivers nova-session nova-startup nova-menu nova-control nova-welcome; do
+for f in nova nova-drivers nova-session nova-startup nova-menu nova-control nova-welcome nova-settings nova-capture nova-clip nova-perf nova-greeter; do
   sudo install -Dm755 "$OV/usr/local/bin/$f" "/usr/local/bin/$f"
 done
 sudo install -Dm644 "$OV/usr/share/wayland-sessions/nova.desktop" /usr/share/wayland-sessions/nova.desktop

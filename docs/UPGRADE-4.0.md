@@ -125,3 +125,23 @@ There is no interactive desktop on a runner. To poke around yourself, boot the I
 - **Boot logo** regenerated for 5.0 with `tools/make-boot-assets.py <version> <theme dir>`.
 - **Version defaults** are 5.0 in the build scripts and workflows; `nova version` reports 5.0.
 - Not done yet: the signed `[nova]` repository (so `nova update` can deliver NovaOS updates), a theme engine, a Store GUI.
+
+## Desktop upgrade (Hyprland session v2)
+
+- Full Hyprland default animation set, blur with noise and vibrancy, shadows, rounded corners, gradient active border, border resizing, variable frame rate, touchpad options. Only keys that have been stable across recent versions are used (no window rules or gesture keys); run `hyprctl reload` after editing.
+- Workspaces 1 to 10, previous workspace, scratchpad, groups, resize mode, pseudo-tiling, split flipping.
+- `nova-capture` (screenshots, screen and area recording), `nova-clip` (clipboard history), `nova-perf` (Super+F10 performance mode), color picker, media keys.
+- Bar: submap indicator, idle inhibitor, Bluetooth, brightness. Settings: a Desktop page. NVIDIA variables set by `nova-session`. power-profiles-daemon enabled.
+- Not tested on a real GPU.
+
+## NovaOS Installer (graphical)
+
+`nova-installer` is a GTK4 wizard that runs on the live desktop and drives the tested text installer (`nova-install`) in unattended mode. Pages: welcome (English or French), system check (UEFI, memory, internet with a button to connect), language/keyboard/time zone, edition (desktop or gaming), disk (shows model, size and what is on it, never offers the disk the live system runs from, refuses disks that are too small and needs an explicit confirmation), account (checks names, password strength and match), disk encryption (LUKS2), a summary, then a progress screen (real percentage from the installer output, step names, tips, a log you can open and copy) and a final screen with a restart button. The answers go to `/run/nova-install.conf` (mode 600, removed at the end). The live desktop opens it at startup (`--welcome`: Try NovaOS or Install NovaOS) and the dock has an Install button that exists only in the live system. `nova-installer --dry-run` shows every screen with a simulated installation that touches nothing. Written without being able to open a GTK 4 window here: the logic (disks, passwords, answers file, progress, translations) is tested, the screens are not yet, so expect small fixes after the first run.
+
+## NovaOS 6.0 desktop (alpha 1: KDE Plasma 6 on Wayland)
+
+A Windows-style taskbar (start menu, pinned apps that become running apps, show-desktop corner) with a macOS-style top bar (the focused application's global menu, system tray, clock). The `org.novaos.desktop` look-and-feel package holds the layout script, the NovaOS (navy and cyan) color scheme, Papirus Dark icons, Inter font, window buttons on the right (minimize, maximize, close), blur and the Magic Lamp minimize effect. System defaults live in `/etc/xdg` so every new user gets them. SDDM (Wayland) is the login screen with the aurora wallpaper; the NovaOS Hyprland session stays selectable there. Installed desktop and gaming systems get it; the live ISO still shows the Hyprland desktop. Not tested on a screen yet: the layout script is the part most likely to need small fixes (each risky property is wrapped in try/catch).
+
+## Desktop screenshots from the install test
+
+For the desktop edition, `install-test` now also logs in automatically in the installed system (CI only: `nova-autoinstall` passes an `EXTRA_POST` snippet that writes an SDDM autologin file) and takes screenshots while the Plasma session starts (`installed-desktop-1..5`), then the start menu (`installed-start-menu`) and the overview (`installed-overview`). Download them from the run's Artifacts, `install-test-desktop-logs`. `nova-install` accepts `EXTRA_POST` (a shell snippet run inside the new system) in `/etc/nova-install.conf`. The virtual GPU has no 3D, so effects such as blur may be missing: judge the layout, the bars, the menu and the colors.

@@ -65,10 +65,13 @@
     "wlr/taskbar"
   ],
   "modules-right": [
+    "idle_inhibitor",
     "pulseaudio",
+    "bluetooth",
     "network",
     "cpu",
     "memory",
+    "backlight",
     "battery",
     "tray"
   ],
@@ -78,5 +81,30 @@
     "tooltip-format": "{title}",
     "on-click": "activate",
     "on-click-middle": "close"
+  },
+  "idle_inhibitor": {
+    "format": "{icon}",
+    "format-icons": {
+      "activated": "",
+      "deactivated": ""
+    },
+    "tooltip-format-activated": "Screen stays on",
+    "tooltip-format-deactivated": "Screen may sleep"
+  },
+  "bluetooth": {
+    "format": "",
+    "format-disabled": "",
+    "format-connected": "  {num_connections}",
+    "on-click": "blueman-manager",
+    "tooltip-format": "{status}"
+  },
+  "backlight": {
+    "format": "  {percent}%",
+    "on-scroll-up": "brightnessctl set 5%+",
+    "on-scroll-down": "brightnessctl set 5%-"
+  },
+  "hyprland/submap": {
+    "format": "  {}",
+    "tooltip": false
   }
 }
