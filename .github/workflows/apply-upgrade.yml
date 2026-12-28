@@ -1,0 +1,31 @@
+name: Apply upgrade pack
+
+# One-time helper: unpacks a NovaOS upgrade zip that you uploaded to the repo root, runs its scripts and commits the result.
+# It runs on GitHub Actions, so it needs no Codespace.
+on:
+  workflow_dispatch:
+    inputs:
+      pack:
+        description: Name of the zip at the repository root
+        default: novaos-6.0-alpha2.zip
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Unpack and apply
+        run: |
+          unzip -o "${{ github.event.inputs.pack }}"
+          python3 upgrade/apply-all.py | tee /tmp/apply.log
+          rm -rf upgrade "${{ github.event.inputs.pack }}"
+      - name: Commit the result
+        run: |
+          git config user.name "NovaOS upgrade bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -m "Apply ${{ github.event.inputs.pack }}" || echo "Nothing to commit"
+          git push
