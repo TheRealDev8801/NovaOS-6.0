@@ -182,6 +182,11 @@ btrfs subvolume delete /.snapshots; mkdir /.snapshots; mount -a; chmod 750 /.sna
 snapper --no-dbus -c root create -d "NovaOS fresh install"
 systemctl enable NetworkManager sshd snapper-timeline.timer snapper-cleanup.timer grub-btrfsd
 if [[ "$EDITION" == "server" ]]; then systemctl enable docker cockpit.socket fail2ban nova-firewall-setup.service; else systemctl enable bluetooth sddm power-profiles-daemon; fi
+if [[ "$EDITION" != "server" ]]; then
+  mkdir -p /var/lib/sddm
+  printf '[Last]\nUser=%s\nSession=/usr/share/wayland-sessions/plasma.desktop\n' "$NEWUSER" > /var/lib/sddm/state.conf
+  chown -R sddm:sddm /var/lib/sddm 2>/dev/null || true
+fi
 POST
 arch-chroot /mnt env \
   HOST="$HOST" NEWUSER="$NEWUSER" TZ_="$TZ_" LOCALE="$LOCALE" KEYMAP="$KEYMAP" XKB="$XKB" \
